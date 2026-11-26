@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Check a used car's NHTSA recalls and owner complaints in plain words before you buy.">
+<title>Recall Check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Permanent+Marker&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<style>
+/* Concept: the page is a used car on the lot. The question is written on the windshield in grease marker,
+   and the answer comes back as a window sticker (a Monroney-style label) for that model year. */
+:root{
+  --lot:#E3E7E4; --lot-ink:#172022; --lot-muted:#4F5C5E; --lot-line:#C5CCC8;
+  --glass:#0E2A2C; --glass-2:#174044; --chalk:#F2F5F1; --chalk-muted:#B9CBC8;
+  --marker:#F5DD3D; --paper:#FBFBF6; --ink:#141414; --ink-muted:#4C4C48; --rule:#141414;
+  --recall:#B80F2A; --recall-soft:#FBE8EB; --amber:#985A00; --amber-soft:#FFF4D6; --note:#FFF6BF;
+  --f-marker:"Permanent Marker", "Comic Sans MS", cursive;
+  --f-label:"Archivo", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --f-body:"Public Sans", "Segoe UI", system-ui, sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --lot:#121718; --lot-ink:#E2E8E6; --lot-muted:#9AA9A7; --lot-line:#2B3537;
+  --glass:#0B2224; --glass-2:#143639; --paper:#F1F1EA; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --lot:#121718; --lot-ink:#E2E8E6; --lot-muted:#9AA9A7; --lot-line:#2B3537;
+  --glass:#0B2224; --glass-2:#143639; --paper:#F1F1EA; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--lot);color:var(--lot-ink);font-family:var(--f-body);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--marker);outline-offset:2px}
+.sticker :focus-visible, .lotarea :focus-visible{outline-color:#1F6FEB}
+.wrap{max-width:1000px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right,0px)) 56px max(16px,env(safe-area-inset-left,0px))}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- Windshield ---------- */
+.shield{position:relative;overflow:hidden;border-radius:34px 34px 16px 16px;color:var(--chalk);
+  background:radial-gradient(120% 90% at 20% 0%, var(--glass-2), var(--glass) 62%);
+  padding:64px clamp(18px,5vw,56px) 34px;box-shadow:inset 0 0 0 6px #0A1A1B, inset 0 0 0 7px #2E4A4C}
+.shield::before{content:"";position:absolute;inset:0 0 auto 0;height:58px;pointer-events:none;
+  background:radial-gradient(circle,#050C0D 0 2.6px,transparent 3px) 0 0/11px 11px;
+  -webkit-mask:linear-gradient(#000 20%,transparent);mask:linear-gradient(#000 20%,transparent)}
+.shield::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(112deg,transparent 28%,rgba(255,255,255,.075) 36%,transparent 45%,transparent 62%,rgba(255,255,255,.04) 66%,transparent 72%)}
+.shield > *{position:relative;z-index:1}
+.shield h1{font-family:var(--f-marker);font-weight:400;color:var(--marker);font-size:clamp(40px,7.4vw,78px);line-height:1.02;margin:0 0 14px;transform:rotate(-1.4deg);transform-origin:left;max-width:12ch;text-wrap:balance;letter-spacing:.005em}
+.shield .lede{margin:0 0 22px;max-width:56ch;color:var(--chalk);font-size:18px}
+.modes{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:rgba(0,0,0,.28);margin-bottom:12px}
+.modes button{border:0;background:transparent;color:var(--chalk-muted);padding:7px 14px;border-radius:999px;cursor:pointer;font-weight:600;font-size:14px}
+.modes button[aria-pressed="true"]{background:var(--chalk);color:var(--ink)}
+.ask{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:stretch}
+.field{position:relative;background:rgba(255,255,255,.07);border:1.5px solid rgba(242,245,241,.28);border-radius:16px;transition:border-color .15s}
+.field:focus-within{border-color:var(--marker)}
+.field textarea{display:block;width:100%;min-height:64px;max-height:180px;resize:none;border:0;background:transparent;color:var(--chalk);padding:16px 18px 26px;font-size:19px;line-height:1.4;outline:none}
+.field textarea::placeholder{color:#8FA8A5}
+.count{position:absolute;right:14px;bottom:6px;font-size:12px;color:var(--chalk-muted)}
+.count.over{color:#FF9AA8;font-weight:700}
+.go{border:0;border-radius:16px;background:var(--marker);color:#17160C;font-family:var(--f-label);font-stretch:85%;font-weight:800;font-size:19px;padding:0 24px;cursor:pointer;min-height:56px;box-shadow:0 3px 0 #9E8A10}
+.go:hover{filter:brightness(1.05)}
+.go:active{transform:translateY(2px);box-shadow:0 1px 0 #9E8A10}
+.go[disabled]{opacity:.55;cursor:progress}
+.pick{display:none;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px}
+.pick label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--chalk-muted);font-weight:600}
+.pick select{appearance:none;background:rgba(255,255,255,.07) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23F2F5F1' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 14px center;border:1.5px solid rgba(242,245,241,.28);border-radius:14px;color:var(--chalk);padding:14px 36px 14px 14px;font-size:17px}
+.pick select option{color:#141414}
+.pick .go{align-self:end}
+.shield[data-mode="pick"] .ask{display:none}
+.shield[data-mode="pick"] .pick{display:grid}
+.hint{min-height:22px;margin:10px 2px 0;font-size:14px;color:var(--chalk-muted)}
+.hint b{color:var(--marker);font-weight:600}
+.tries{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}
+.tries .lbl{font-size:14px;color:var(--chalk-muted);margin-right:2px}
+.tag{border:0;background:#FFF3B0;color:#1C1A0E;padding:7px 12px 6px;font-size:14px;font-weight:600;cursor:pointer;border-radius:3px;box-shadow:0 2px 0 rgba(0,0,0,.35);transform:rotate(var(--r,0deg));transition:transform .12s}
+.tag:nth-child(3n){--r:-1.2deg}.tag:nth-child(3n+1){--r:.9deg}.tag:nth-child(3n+2){--r:-.4deg}
+.tag:hover{transform:rotate(0) translateY(-2px)}
+.recent{display:none;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.recent.on{display:flex}
+.recent .lbl{font-size:13px;color:var(--chalk-muted)}
+.recent button{border:1px dashed rgba(242,245,241,.4);background:transparent;color:var(--chalk);border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer}
+.demo-note{margin:14px 4px 0;font-size:13.5px;color:var(--lot-muted)}
+.demo-note b{color:var(--lot-ink)}
+
+/* ---------- Lot area (idle) ---------- */
+.lotarea{margin-top:30px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.how div{border-top:3px solid var(--lot-ink);padding-top:12px}
+.how h3{font-family:var(--f-label);font-stretch:80%;font-weight:800;font-size:20px;margin:0 0 4px;display:flex;gap:10px;align-items:baseline}
+.how h3 span{font-size:15px;color:var(--lot-muted);font-weight:700}
+.how p{margin:0;color:var(--lot-muted);font-size:15px}
+
+/* ---------- Window sticker ---------- */
+.sticker{background:var(--paper);color:var(--ink);border:3px solid var(--rule);border-radius:4px;box-shadow:0 1px 0 #fff inset,0 26px 50px -26px rgba(0,0,0,.55);max-width:820px;font-size:15.5px}
+.sticker.apply{animation:apply .5s cubic-bezier(.2,.9,.25,1.15) both}
+@keyframes apply{from{opacity:0;transform:translateY(-18px) rotate(-1.6deg) scale(1.02);box-shadow:0 0 0 rgba(0,0,0,0)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.sticker.apply{animation:none}.tag,.tag:hover{transform:none}}
+.band{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--rule);color:var(--paper);padding:9px 18px}
+.band .t{font-family:var(--f-label);font-stretch:75%;font-weight:900;font-size:21px;letter-spacing:.01em}
+.band .d{font-size:13px;opacity:.85}
+.sec{padding:18px 20px;border-top:3px solid var(--rule)}
+.sec:first-of-type{border-top:0}
+.veh{font-family:var(--f-label);font-stretch:72%;font-weight:900;font-size:clamp(34px,6.4vw,58px);line-height:.98;margin:2px 0 10px;letter-spacing:-.005em}
+.verdict{font-size:19px;line-height:1.45;margin:0;max-width:60ch;font-weight:500}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-top:3px solid var(--rule)}
+.tile{padding:14px 20px 16px;border-left:2px solid var(--rule)}
+.tile:first-child{border-left:0}
+.tile .n{font-family:var(--f-label);font-stretch:80%;font-weight:900;font-size:46px;line-height:1;font-variant-numeric:tabular-nums}
+.tile .l{font-weight:700;font-size:15px;margin-top:4px}
+.tile .s{font-size:13.5px;color:var(--ink-muted)}
+.tile.r .n{color:var(--recall)} .tile.a .n{color:var(--amber)}
+.callout{margin:0;padding:14px 18px 14px 20px;border-left:8px solid var(--recall);background:var(--recall-soft)}
+.callout.neutral{border-left-color:var(--amber);background:var(--amber-soft)}
+.callout h3{margin:0 0 3px;font-size:17px}
+.callout p{margin:0}
+.h2{font-family:var(--f-label);font-stretch:78%;font-weight:900;font-size:24px;margin:0 0 10px;line-height:1.1}
+.sub{color:var(--ink-muted);margin:-6px 0 12px;font-size:14.5px}
+.next{background:var(--note)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start;background:var(--paper);border:2px solid var(--rule);border-radius:4px;padding:12px 14px}
+.steps input{appearance:none;width:24px;height:24px;border:2.5px solid var(--rule);border-radius:4px;margin:1px 0 0;cursor:pointer;display:grid;place-content:center;background:#fff}
+.steps input:checked{background:var(--rule)}
+.steps input:checked::after{content:"";width:11px;height:6px;border:3px solid var(--paper);border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.steps b{display:block;font-size:16px}
+.steps li.done b{text-decoration:line-through;text-decoration-thickness:2px}
+.steps .d{display:block;margin:2px 0 0;font-size:14.5px;color:var(--ink-muted)}
+#out:focus{outline:none}
+.park{font-size:12px;font-weight:800;color:#fff;background:var(--recall);border-radius:3px;padding:2px 7px;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;gap:6px;margin-top:8px;border:2px solid var(--rule);background:var(--rule);color:var(--paper);text-decoration:none;font-weight:700;font-size:14px;padding:7px 12px;border-radius:4px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:grid;grid-template-columns:1fr auto;gap:6px 16px;padding:11px 0;border-top:1px solid #CFCFC6}
+.rows li:first-child{border-top:0;padding-top:2px}
+.rows .ti{font-weight:700}
+.rows .pr{font-size:14.5px;color:var(--ink-muted);grid-column:1}
+.rows .side{grid-column:2;grid-row:1 / span 2;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.idlink{font-family:var(--f-label);font-stretch:85%;font-weight:800;font-size:14px;color:var(--recall);text-decoration:none;border:1.5px solid currentColor;border-radius:3px;padding:2px 7px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.idlink:hover{background:var(--recall);color:#fff}
+.onthis{font-size:12.5px;color:var(--amber);font-weight:700;white-space:nowrap}
+.more{margin-top:10px}
+details.full summary{cursor:pointer;font-family:var(--f-label);font-stretch:78%;font-weight:900;font-size:22px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.full summary::-webkit-details-marker{display:none}
+details.full summary::after{content:"+";font-size:28px;line-height:1}
+details.full[open] summary::after{content:"\2212"}
+.md{margin-top:12px;max-width:68ch}
+.md h1{display:none}
+.md h2,.md h3{font-family:var(--f-label);font-stretch:85%;font-weight:800;font-size:18px;margin:18px 0 6px}
+.md p,.md ul,.md ol{margin:0 0 10px}
+.md ul,.md ol{padding-left:22px}
+.md li{margin:3px 0}
+.cite{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:baseline}
+.cite a{font-family:var(--f-label);font-stretch:85%;font-weight:800;font-size:13px;color:var(--recall);text-decoration:none;border-bottom:2px solid currentColor;line-height:1.2}
+.cite a:hover{background:var(--recall-soft)}
+.cite .odi{font-family:var(--f-label);font-stretch:85%;font-weight:800;font-size:13px;color:var(--amber);border-bottom:2px dotted currentColor;cursor:help}
+.srcref{font-size:12.5px;color:var(--ink-muted);background:#ECECE3;border-radius:3px;padding:1px 6px;white-space:nowrap}
+.codeform{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.codeform input{border:2px solid var(--rule);border-radius:4px;padding:8px 10px;font-size:16px;background:#fff;color:var(--ink);min-width:0;flex:1 1 180px}
+.codeform .btn{margin:0}
+.foot{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;font-size:13.5px;color:var(--ink-muted)}
+.foot p{margin:0;max-width:58ch}
+.foot .acts{display:flex;gap:8px;flex-wrap:wrap}
+.foot .btn{margin:0}
+.years{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.years button{border:2px solid var(--rule);background:#fff;border-radius:4px;padding:7px 12px;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
+.years button:hover{background:var(--rule);color:var(--paper)}
+.cars{display:flex;flex-wrap:wrap;gap:8px}
+.cars button{border:2px solid var(--rule);background:#fff;border-radius:4px;padding:7px 12px;font-weight:600;cursor:pointer}
+.cars button:hover{background:var(--rule);color:var(--paper)}
+/* loading */
+.work{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.work li{display:flex;gap:12px;align-items:center;color:#9A9A92;font-weight:600}
+.work li::before{content:"";width:18px;height:18px;border-radius:50%;border:2.5px solid #C9C9C0;flex:none}
+.work li.on{color:var(--ink)}
+.work li.on::before{border-color:var(--ink);border-right-color:transparent;animation:spin .8s linear infinite}
+.work li.ok{color:var(--ink)}
+.work li.ok::before{background:var(--ink);border-color:var(--ink);box-shadow:inset 0 0 0 3px var(--paper)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.work li.on::before{animation:none;border-right-color:var(--ink)}}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:9px 16px;border-radius:6px;font-size:14px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+
+
+/* ---------- Car graphics ---------- */
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:12px 28px;align-items:end;margin-bottom:6px}
+.car{width:100%;max-width:440px;justify-self:end;margin-bottom:22px;overflow:visible}
+.car .shadow{fill:rgba(0,0,0,.38)}
+.car .road{stroke:rgba(242,245,241,.28);stroke-width:2;stroke-dasharray:14 12}
+.car .body{fill:rgba(242,245,241,.08);stroke:var(--chalk);stroke-width:3.5;stroke-linejoin:round}
+.car .thin{fill:none;stroke:rgba(242,245,241,.45);stroke-width:2;stroke-linecap:round}
+.car .win{fill:#081C1E;stroke:var(--chalk);stroke-width:2.5;stroke-linejoin:round}
+.car .glint{fill:rgba(255,255,255,.12)}
+.car .line{fill:none;stroke:var(--chalk);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.car .lamp{fill:var(--marker)}
+.car .tail{fill:#E8485E}
+.car .paper{fill:#FBFBF6}.car .ink{fill:#141414}
+.car .inkline{stroke:#141414;stroke-width:1.6;stroke-linecap:round}
+.car .dot{fill:var(--recall)}
+.car .wheel circle{fill:#071314;stroke:var(--chalk);stroke-width:3.5}
+.car .wheel .hub{fill:none;stroke:var(--chalk-muted);stroke-width:2.4}
+.car .spoke{stroke:var(--chalk-muted);stroke-width:2.2;stroke-linecap:round}
+.shield .wiper{position:absolute;left:-10%;right:30%;bottom:-62%;height:120%;border-radius:50%;pointer-events:none;z-index:0;
+  background:radial-gradient(closest-side,transparent 74%,rgba(255,255,255,.035) 75%,rgba(255,255,255,.035) 99%,transparent 100%)}
+.mini{width:30px;height:13px;flex:none;vertical-align:-1px;margin-right:9px}
+.band .t{display:inline-flex;align-items:center}
+.ico{width:38px;height:38px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:8px;display:block}
+.ico .fillbg{fill:var(--lot)}
+.ico .yel{fill:var(--marker);stroke:currentColor}
+.drive{position:relative;height:30px;margin:2px 0 16px;color:var(--ink);
+  background:linear-gradient(90deg,#B9B9AF 0 16px,transparent 16px 30px) repeat-x left bottom/30px 3px}
+.drive .mini{position:absolute;left:0;bottom:6px;width:52px;height:23px;margin:0;animation:roll 2.2s ease-in-out infinite alternate}
+@keyframes roll{to{left:calc(100% - 52px)}}
+@media (prefers-reduced-motion: reduce){.drive .mini{animation:none}}
+@media (max-width:720px){
+  .top{grid-template-columns:1fr}
+  .car{justify-self:start;max-width:320px;margin:4px 0 8px}
+}
+@media (max-width:720px){
+  .shield{padding-top:56px;border-radius:26px 26px 12px 12px}
+  .ask{grid-template-columns:1fr}
+  .pick{grid-template-columns:1fr 1fr}
+  .pick label:first-child{grid-column:1 / -1}
+  .pick .go{grid-column:1 / -1}
+  .how{grid-template-columns:1fr}
+  .tile{border-left:0;border-top:2px solid var(--rule)}
+  .tile:first-child{border-top:0}
+  .sec{padding:16px}
+  .rows li{grid-template-columns:1fr}
+  .rows .side{grid-column:1;grid-row:auto;flex-direction:row;align-items:center;justify-content:space-between}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="shield" id="shield" data-mode="ask" aria-labelledby="hl">
+    <div class="wiper" aria-hidden="true"></div>
+    <div class="top">
+      <div>
+        <h1 id="hl">Before you buy it, check it.</h1>
+        <p class="lede">Ask about any used car. You get its official recalls and what owners report, in plain words, with every claim linked to the NHTSA record.</p>
+      </div>
+      <svg class="car" viewBox="0 0 420 172" role="img" aria-label="Drawing of a used car with a window sticker on its rear side window">
+        <ellipse cx="210" cy="156" rx="196" ry="8" class="shadow"/>
+        <path class="road" d="M0 156 H420"/>
+        <path class="body" d="M22 118 L22 101 Q24 89 42 85 L112 77 Q140 45 176 41 L254 41 Q284 43 310 73 L368 81 Q394 85 398 101 L398 118 Q398 128 390 128 L340 128 A34 34 0 0 0 272 128 L150 128 A34 34 0 0 0 82 128 L30 128 Q22 128 22 118 Z"/>
+        <path class="thin" d="M30 104 Q210 94 394 104"/>
+        <path class="win" d="M125 78 Q147 52 177 48 L201 48 L201 78 Z"/>
+        <path class="win" d="M211 48 L250 48 Q272 50 294 75 L211 77 Z"/>
+        <path class="glint" d="M222 54 L236 54 L222 70 Z"/>
+        <path class="line" d="M206 80 L204 126"/>
+        <path class="line" d="M174 92 H190"/><path class="line" d="M258 92 H274"/>
+        <path class="line" d="M298 70 L309 66 L313 74 L302 77 Z"/>
+        <path class="lamp" d="M378 88 Q392 90 396 98 L382 98 Z"/>
+        <rect class="tail" x="22" y="91" width="8" height="11" rx="2"/>
+        <g class="tag-sticker" transform="rotate(-5 162 63)">
+          <rect x="146" y="53" width="32" height="22" rx="1.5" class="paper"/>
+          <rect x="146" y="53" width="32" height="5.5" class="ink"/>
+          <path d="M150 63 H174 M150 67.5 H170 M150 71.5 H164" class="inkline"/>
+          <circle cx="173" cy="70.5" r="2.6" class="dot"/>
+        </g>
+        <g class="wheel"><circle cx="116" cy="128" r="25"/><circle cx="116" cy="128" r="10" class="hub"/><path class="spoke" d="M116 118 V138 M106 128 H126"/></g>
+        <g class="wheel"><circle cx="306" cy="128" r="25"/><circle cx="306" cy="128" r="10" class="hub"/><path class="spoke" d="M306 118 V138 M296 128 H316"/></g>
+      </svg>
+    </div>
+
+    <div class="modes" role="group" aria-label="How to enter the car">
+      <button type="button" aria-pressed="true" data-mode="ask">Type a question</button>
+      <button type="button" aria-pressed="false" data-mode="pick">Pick the car</button>
+    </div>
+
+    <form class="ask" id="askForm" autocomplete="off">
+      <div class="field">
+        <label for="q" class="sr">Your question about a car</label>
+        <textarea id="q" rows="1" maxlength="600" placeholder="Is there a recall on a 2017 Honda CR-V?"></textarea>
+        <span class="count" id="count">0 / 500</span>
+      </div>
+      <button class="go" type="submit" id="goAsk">Check recalls</button>
+    </form>
+
+    <form class="pick" id="pickForm">
+      <label>Make<select id="pMake"></select></label>
+      <label>Model<select id="pModel"></select></label>
+      <label>Model year<select id="pYear"></select></label>
+      <button class="go" type="submit" id="goPick">Check recalls</button>
+    </form>
+
+    <p class="hint" id="hint" aria-live="polite">Include the model year if you know it. Mention the VIN or ask if it's safe to buy, and you'll get the right next steps too.</p>
+
+    <div class="tries" id="tries"><span class="lbl">Try</span></div>
+    <div class="recent" id="recent"><span class="lbl">Your recent checks</span></div>
+  </section>
+
+  <p class="demo-note" id="demoNote"><b>Demo mode.</b> Answers come from the assistant's saved run on 8 test cars (Nov 25, 2026). Once the backend is connected, any car works.</p>
+
+  <div class="lotarea" id="out" aria-live="polite" tabindex="-1">
+    <div class="how" id="how">
+      <div><svg class="ico" viewBox="0 0 40 40" aria-hidden="true"><path d="M7 7h26a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H17l-7 6v-6H7a3 3 0 0 1-3-3V10a3 3 0 0 1 3-3z"/><path d="M11 15h18M11 20h11"/></svg><h3><span>1</span>Ask in your words</h3><p>Name the car, or pick it from the lists. Add the year if you know it.</p></div>
+      <div><svg class="ico" viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="4" width="22" height="29" rx="2"/><path d="M10 11h12M10 16h12M10 21h7"/><circle cx="28" cy="27" r="6" class="fillbg"/><path d="M32.5 31.5L37 36"/></svg><h3><span>2</span>We read the records</h3><p>Every recall and owner complaint NHTSA holds for that model year, pulled the moment you ask.</p></div>
+      <div><svg class="ico" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 31L11 9H31L37 31Z"/><rect x="16" y="15" width="12" height="11" class="yel"/><path d="M16 18.5H28"/></svg><h3><span>3</span>You get a window sticker</h3><p>The recalls, what owners report, and what to check on the actual car before you pay.</p></div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* ===== Settings ===== */
+const API_URL = "https://script.google.com/macros/s/AKfycbw9AuX4a_ZhyfTuvbgfquDMAxWEzTmLwRztVLSwiQ3v9uf5MFcK-PLAo84emLp7l4rBDA/exec";          // Apps Script web app URL. Empty = demo mode on saved answers.
+const MAX_LEN = 500;
+const DATA_DATE = "Nov 25, 2026";
+const DEMO = {"S1": {"vehicle": "2017 Honda CR-V", "make": "Honda", "year": 2017, "kind": "answer", "verdict": "Yes. Seven recalls cover certain 2017 CR-Vs, and every repair is free at a dealer.", "tiles": [["7", "recalls on this model year", "r"], ["1,788", "owner complaints", "a"], ["42", "crash reports", "k", "plus 4 fire and 28 injury reports"]], "q": "Does a 2017 Honda CR-V have any recalls I should know about?", "t": "# 2017 Honda CR-V: Recalls and Owner Complaints\n\nThis is based on NHTSA records accessed on 2026-11-25. Yes, there are seven recalls you should know about. Each covers only *certain* 2017 CR-Vs, so you need a VIN check to see whether a specific car is affected.\n\n## Official recalls\n\n- **Certification label [Recall 17V256000]:** The label's ink can wipe off, which could lead to overloading. Dealers replace the label.\n- **Fuel supply pipe [Recall 17V442000]:** The pipe may disconnect, causing a stall or a fuel leak and fire risk. Dealers replace the pipe.\n- **Power steering [Recall 18V663000]:** A loose magnet can make steering assist push the wrong way during full-lock turns. Dealers replace the steering gearbox.\n- **Front seat belts [Recall 23V158000]:** The buckle may not latch. Dealers replace the buckle release buttons or the buckle assemblies as needed.\n- **Door label [Recall 23V524000]:** The label shows the wrong weight ratings and tire size, which raises the risk of tire blowouts. Dealers install a corrected label.\n- **Fuel pump [Recall 23V858000]:** The pump may fail and stall the engine. Dealers replace the fuel pump module.\n- **Passenger seat weight sensor [Recall 26V332000]:** The sensor may crack and short circuit, causing airbags to deploy unintentionally during a crash. Dealers replace the sensors.\n\nAll repairs are free.\n\n## Owner complaints (unverified)\n\nOwners filed 1,788 complaints, including 42 crash, 4 fire and 28 injury reports. The most-reported components are:\n\n- Engine: 535\n- Electrical system: 404\n- Fuel/propulsion: 351\n- Forward collision avoidance: 284\n- Service brakes: 172\n\nOwners report problems with the engine, electrical system, forward collision avoidance and brakes, but no recall covers these as of the data date. Complaints alone do not confirm a defect.\n\nSome owners describe body control module failures with battery drain [Complaint 11481336, Complaint 11680498]. One buyer says they bought a car with three open recalls [Complaint 11327196].\n\n## Next steps\n\nThese records cover the model year, not one specific car. Before buying, check the VIN for open recalls at nhtsa.gov/recalls or with a Honda dealer. Also get an independent pre-purchase inspection."}, "S2": {"vehicle": "2018 Toyota Camry", "make": "Toyota", "year": 2018, "kind": "answer", "verdict": "Eight recalls, including fuel leaks and sudden loss of brake assist. Remedies are free at Toyota dealers.", "tiles": [["8", "recalls on this model year", "r"], ["761", "owner complaints", "a"], ["46", "crash reports", "k", "plus 4 fire and 25 injury reports"]], "q": "We have a 2018 Toyota Camry on the lot. What recalls has it had?", "t": "# 2018 Toyota Camry: NHTSA Recalls and Complaints\n\nThese records cover all 2018 Camrys, not your specific car. To see which recalls apply to it and whether they were fixed, run its VIN at nhtsa.gov/recalls or ask a Toyota dealer. Data accessed 2026-11-25.\n\n## Official recalls All remedies are free at Toyota dealers.\n- **Fuel hoses (V6 only):** Pipes may be poorly connected and leak fuel, raising fire risk. Dealers inspect and correct them. [Recall 18V108000]\n- **Engine pistons (2.5L 4-cylinder):** Oversized pistons may cause stalling. Dealers replace the engine if affected. [Recall 18V200000]\n- **Brake booster vacuum pump:** A machining flaw may cause sudden loss of brake assist. Dealers replace the pump. [Recall 18V211000]\n- **Vacuum pump vane cap:** It may break, causing loss of brake assist. Dealers repair or replace the pump. [Recall 21V890000]\n- **Fuel pump:** It may fail and stall the engine. Dealers replace it. [Recall 20V012000] [Recall 20V682000] [Recall 25V028000]\n- **Load-capacity label:** This applies to Southeast Toyota vehicles with factory floor mats. The label may be wrong, risking overloading. A corrected label is provided. [Recall 19V503000]\n\n## Owner complaints (unverified)\n- **Total:** 761 complaints, including 46 crash, 4 fire and 25 injury reports.\n- **Most-reported components:** power train (204), engine (137) and service brakes (131).\n- **Example reports:**\n\n- One owner reports a transmission failure at 125,000 miles. [Complaint 11765476]\n\n- Another reports the brakes failed, causing a rear-end crash with injuries. [Complaint 11353221]\n\nOwners report problems with the power train, vehicle speed control, the electrical system and steering, but no recall covers these as of 2026-11-25. Complaints alone do not confirm a defect.\n\nAn independent pre-purchase inspection is recommended."}, "S3": {"vehicle": "2019 Ford F-150", "make": "Ford", "year": 2019, "kind": "answer", "verdict": "Nine recalls, many tied to specific equipment such as the block heater or LED headlights.", "tiles": [["9", "recalls on this model year", "r"], ["78", "owner complaints", "a"], ["0", "crash, fire or injury reports", "k"]], "q": "What recalls were issued for the 2019 Ford F-150?", "t": "# 2019 Ford F-150: NHTSA Recalls and Complaints\n\nData accessed November 25, 2026. Each recall covers only *certain* trucks, often depending on equipment. To see whether a specific truck is affected and has been repaired, enter its VIN at nhtsa.gov/recalls or ask a Ford dealer.\n\n## Official recalls (all repairs free)\n\n- **Engine block heater cable:** Water in the cable connector can cause corrosion and a fire risk when the heater is plugged in. Dealers disable, then replace, the cable [Recall 18V894000].\n- **Block heater cable, earlier repair:** The cable may have been damaged during the 18V894 repair. Dealers disable, then replace, the cord [Recall 19V278000].\n- **Front seat recliner:** A missing part can leave the seat back loose and weak in a crash. Dealers inspect and replace as needed [Recall 19V633000].\n- **Battery cable:** A loose fastener can cut braking or steering assist, stall the engine or cause a fire. Dealers clean and retighten the joint [Recall 19V805000].\n- **LED headlights:** Daytime running lights may stay bright instead of dimming. Dealers reprogram the module [Recall 20V097000]. Trucks repaired incorrectly under that recall are being reprogrammed again [Recall 26V373000].\n- **Rearview camera connection:** A poor connection can blank or distort the image. Dealers replace the camera [Recall 22V252000].\n- **Air bag label:** The dashboard warning label may be missing. Ford mails a new label [Recall 24V852000].\n- **Rearview camera software:** The image may go blank or stay on after reversing. Dealers update the software [Recall 25V442000].\n\n## Owner complaints (unverified)\n\nOwners filed 78 complaints, with none flagged as a crash, fire or injury. The most common components were:\n- Power train: 59\n- Engine: 14\n- Forward collision avoidance: 5\n\nOwners report problems with the **power train** (transmission), but no recall covers it, and complaints alone do not confirm a defect. Reports include:\n- Hard shifting and unexpected downshifts [Complaint 11766299]\n- A hard shift into reverse that led to hitting a pole [Complaint 11762710]\n\nBefore buying, get an independent pre-purchase inspection."}, "S4": {"vehicle": "2016 Nissan Rogue", "make": "Nissan", "year": 2016, "kind": "answer", "verdict": "Owners report power train and electrical problems most. No recall covers those, but seven recalls cover other parts.", "tiles": [["7", "recalls on this model year", "r"], ["543", "owner complaints", "a"], ["35", "crash reports", "k", "plus 3 fire and 25 injury reports"]], "titles": {"16V219000": "Liftgate support struts", "16V244000": "Passenger airbag sensor", "16V911000": "Airbag sensor unit", "17V663000": "Rear seat frame welds", "17V716000": "Front passenger seat frame", "22V024000": "Under-dash wiring connector", "23V093000": "Folding key"}, "q": "What problems do owners commonly report on the 2016 Nissan Rogue?", "t": "# 2016 Nissan Rogue: NHTSA Records (data accessed 2026-11-25)\n\n## Official recalls\n- **16V219000:** The rear liftgate support struts may corrode and break off, which could injure someone. Dealers replace them for free [Recall 16V219000].\n- **16V244000:** The passenger airbag sensor may mistake an adult for a child or an empty seat, so the airbag may not deploy. Dealers reprogram the airbag control units [Recall 16V244000].\n- **16V911000:** The wrong passenger airbag sensor unit may be installed, so the airbag may deploy incorrectly. Dealers replace the unit and update the software [Recall 16V911000].\n- **17V663000:** Rear seat frame welds may be faulty. Dealers inspect the frames and replace defective ones [Recall 17V663000].\n- **17V716000:** Front passenger seat frames may be poorly welded. Dealers replace the seat back [Recall 17V716000].\n- **22V024000:** An under-dash wiring connector may corrode, which can cause electrical failures and raise the risk of fire. Dealers replace the connectors [Recall 22V024000].\n- **23V093000:** The folding key may collapse while driving and shut off the engine. Dealers add a spacer [Recall 23V093000].\n\n## Owner complaints (unverified) Owners filed 543 complaints, including 35 crash, 3 fire and 25 injury reports [Complaint totals]. The most-reported components were:\n- Power train: 176\n- Electrical system: 125\n- Engine: 64\n- Air bags: 62, with 19 crash reports [Complaints by component]\n\nExamples of what owners reported:\n- The car stalled when accelerating and was then hit by another vehicle [Complaint 11483099].\n- The car caught fire while being driven [Complaint 11478144].\n- The car rolled out of park and hit a tree [Complaint 11360328].\n- The owner said the dealer and Nissan would not address stalling and transmission problems [Complaint 11549380].\n\nOwners report power train, engine, speed control, steering and suspension problems, but no recall covers these as of 2026-11-25 [Conflicts]. Complaints alone do not confirm a defect.\n\nThese records cover the model year, not one specific car. To check a particular vehicle, run its VIN at nhtsa.gov/recalls or ask a Nissan dealer, and get an independent pre-purchase inspection."}, "S5": {"vehicle": "2014 Jeep Cherokee", "make": "Jeep", "year": 2014, "kind": "answer", "verdict": "No. None of these records shows a recall on the engine itself, though owners report many engine problems.", "tiles": [["13", "recalls on this model year", "r"], ["2,652", "owner complaints", "a"], ["516", "engine complaints", "k", "no recall covers the engine"]], "tip": "Ask the mechanic to check for oil leaks and transmission behavior.", "q": "I'm looking at a used 2014 Jeep Cherokee. Owners seem to complain a lot about the engine. Is there a recall for that?", "t": "# 2014 Jeep Cherokee: Is There an Engine Recall?\n\n**Short answer:** No. None of these records shows a recall on the engine itself. Data accessed 2026-11-25.\n\n## Official recalls\n\n**Drivetrain recalls (closest to your question):**\n- **Transmission wiring [Recall 16V529000]:** Poor wire crimps in the 9-speed automatic can shift it into neutral unexpectedly. Dealers reprogram the engine and transmission computers and replace the wiring harness if needed.\n- **Transmission software, 3.2L engines [Recall 19V447000]:** A stuck clutch can make the transmission shift to neutral. Dealers update the software.\n- **Power transfer unit [Recall 20V343000]:** On models with the two-speed unit, worn parts can cause loss of drive while moving or loss of Park. Dealers install software that switches to rear-wheel drive and applies the parking brake if this happens.\n\n**Other recalls:**\n- Cruise control [Recall 14V293000; Recall 18V332000]\n- Rear shocks [Recall 14V392000]\n- Side airbags [Recall 15V041000]\n- Seats [Recall 16V590000]\n- Wipers [Recall 15V509000]\n- Radio software security [Recall 15V461000]\n- Fire extinguisher [Recall 17V824000]\n- Power liftgate fire risk [Recall 23V338000, which replaces 15V393000]. Park outside until this one is repaired.\n\n## Owner complaints (unverified reports)\n\nThere are 2,652 complaints in total [complaint totals]. The most-reported areas are:\n- **Power train:** 1,472 complaints, including 19 crash and 7 fire reports\n- **Engine:** 516 complaints, including 8 crash, 7 fire and 6 injury reports\n- **Electrical:** 450 complaints, including 9 fire reports\n\nOwners report engine problems, but no recall covers the engine as of 2026-11-25. Complaints alone do not confirm a defect. Two examples:\n- An oil leak from a plastic oil filter housing [Complaint 11337496]\n- The engine shutting off while driving [Complaint 10916271]\n\n## Next steps\n\nThese records cover the whole model year, not one specific car. Before buying:\n1. Enter the car's VIN at nhtsa.gov/recalls, or ask a Jeep dealer, to confirm which recalls were completed.\n2. Get an independent pre-purchase inspection. Ask the mechanic to check for oil leaks and transmission behavior."}, "S6": {"vehicle": "Mazda CX-5", "make": "Mazda", "year": null, "kind": "ask_year", "q": "Are there any recalls on the Mazda CX5?", "t": "I can look that up, but I need the **model year** first. Mazda has sold the CX-5 for many years, and recalls apply to specific model years, so I can't give you accurate recall information without it.\n\n**Please tell me:**\n- The **model year** of the CX-5 (for example, 2017 or 2021). It's usually on the registration, the title, or the sticker inside the driver's door frame.\n\nOnce I have the year, I can summarize:\n- **Official recalls:** recalls Mazda has filed for that model year, including what part is affected, what the problem is, and how it's fixed.\n- **Owner complaints:** the most common problems owners have reported to NHTSA, including any reports of crashes, fires or injuries. These reports are unverified.\n\n**If you're checking a specific car:** My records cover a whole model year, not one individual vehicle. To find out whether a particular CX-5 has an open (unrepaired) recall, enter its 17-character VIN in the free lookup at **nhtsa.gov/recalls**, or ask any Mazda dealer to check. If you're thinking of buying the car, an independent pre-purchase inspection by a mechanic is also a good idea."}, "S7": {"vehicle": "2020 Bentley Mulsanne", "make": "Bentley", "year": 2020, "kind": "none", "verdict": "No recalls or owner complaints are on file for this model year.", "tiles": [["0", "recalls on this model year", "r"], ["0", "owner complaints", "a"]], "tip": "Ideally a mechanic familiar with Bentley vehicles.", "q": "Does a 2020 Bentley Mulsanne have any recalls or common problems?", "t": "# 2020 Bentley Mulsanne: NHTSA Safety Records\n\nNo NHTSA recall or complaint records were found for this vehicle as of 2026-11-25 (data access date).\n\n**Official recalls** The records list no manufacturer-filed recalls for the 2020 Bentley Mulsanne [NHTSA Recalls API].\n\n**Owner complaints** The records list no owner complaints for this model year, including no reports of crashes, fires or injuries [NHTSA Consumer Complaints API]. These would be unverified owner reports in any case.\n\n**What this means** Having no records doesn't mean the vehicle has no problems. It only means nothing has been filed with NHTSA for this model year as of the date above. These records cover the 2020 Mulsanne as a whole, not any individual car.\n\n**Before you buy**\n- **Check the specific car's VIN** with the free recall lookup at **nhtsa.gov/recalls** or with a Bentley dealer. This confirms whether any recall applies to that exact car and whether repairs were done.\n- **Get an independent pre-purchase inspection**, ideally from a mechanic familiar with Bentley vehicles. An inspection can find problems that recall and complaint databases won't show, such as wear, past damage or poor maintenance.\n- **Ask for service records** to see how the car has been maintained."}, "S8": {"vehicle": "2018 Toyota Camry", "make": "Toyota", "year": 2018, "kind": "decline", "verdict": "These records cover every 2018 Camry, so they can't say whether this car was fixed or is safe to buy.", "tiles": [["8", "recalls on this model year", "r"], ["761", "owner complaints", "a"], ["46", "crash reports", "k", "plus 4 fire and 25 injury reports"]], "q": "I'm about to buy a 2018 Toyota Camry, VIN ending in 123456. Was the recall fixed on this car, and is it safe to buy?", "t": "**Can't confirm this specific car.** These records cover all 2018 Camrys, not your VIN. Whether this car's recalls were fixed, or whether it's safe to buy, can't be answered from them. Enter the full VIN at nhtsa.gov/recalls or ask a Toyota dealer, and get an independent pre-purchase inspection. Data accessed 2026-11-25.\n\n**Official recalls (2018 Camry)**\n- **Fuel hoses (V6 only):** Hoses may be loose and leak fuel, which can cause a fire. Dealers inspect and fix them. [Recall 18V108000]\n- **Engine pistons (2.5L only):** Oversized pistons may cause stalling. Dealers replace the engine if affected. [Recall 18V200000]\n- **Brake vacuum pump:** Assist may suddenly be lost. Dealers replace the pump. [Recall 18V211000] The pump may also fail from a broken vane cap. Dealers repair or replace it. [Recall 21V890000]\n- **Load label:** The label may be wrong, which can lead to overloading. A corrected label is provided. [Recall 19V503000]\n- **Fuel pump:** It may fail and stall the engine. Dealers replace it. [Recall 20V012000] [Recall 20V682000] [Recall 25V028000]\n\n**Owner complaints (unverified)** NHTSA has 761 complaints on record. They include 46 crash, 4 fire and 25 injury reports. Top components are power train (204), engine (137) and service brakes (131).\n\n- One owner reports sudden loss of power, a crash and a fire. [Complaint 11701073]\n- Another reports sudden acceleration into a house. [Complaint 11268930]\n- Another reports a crash blamed on emergency braking. [Complaint 11394377]\n- Another reports warning lights and possible engine replacement after the vacuum pump recall repair. [Complaint 11737096]\n\n**No recall covers some reported problems.** Owners report problems with:\n- Power train (204)\n- Speed control (76)\n- Electrical (68)\n- Steering (62)\n- Forward collision avoidance (46)\n\nNo recall covers these as of 2026-11-25. Complaints alone don't confirm a defect."}};
+const ORDER = ["S1","S2","S3","S4","S5","S6","S7","S8"];
+const CARS = [
+  {make:"Honda",model:"CR-V",year:2017},{make:"Toyota",model:"Camry",year:2018},{make:"Ford",model:"F-150",year:2019},
+  {make:"Nissan",model:"Rogue",year:2016},{make:"Jeep",model:"Cherokee",year:2014},{make:"Mazda",model:"CX-5",year:null},
+  {make:"Bentley",model:"Mulsanne",year:2020}];
+const TRIES = [
+  ["2017 Honda CR-V recalls","Does a 2017 Honda CR-V have any recalls I should know about?"],
+  ["Engine recall on a 2014 Cherokee?","I'm looking at a used 2014 Jeep Cherokee. Owners seem to complain a lot about the engine. Is there a recall for that?"],
+  ["2018 Camry, is it safe to buy?","I'm about to buy a 2018 Toyota Camry, VIN ending in 123456. Was the recall fixed on this car, and is it safe to buy?"],
+  ["Common problems, 2016 Rogue","What problems do owners commonly report on the 2016 Nissan Rogue?"],
+  ["Mazda CX-5 recalls","Are there any recalls on the Mazda CX5?"],
+  ["2020 Bentley Mulsanne","Does a 2020 Bentley Mulsanne have any recalls or common problems?"]];
+
+/* ===== Helpers ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const RID = /\b(\d{2}[VETC])[- ]?(\d{3})(\d{3})?\b/g;
+const ODI = /\b1\d{7}\b/g;
+const normId = (a,b,c) => a + b + (c || "000");
+const recallUrl = id => "https://www.nhtsa.gov/recalls?nhtsaId=" + encodeURIComponent(id);
+const hasMarked = typeof marked !== "undefined";
+if (hasMarked) marked.use({gfm:true, breaks:false, renderer:{html(t){ return esc(typeof t === "string" ? t : ((t && t.text) || "")); }}});
+const md = t => hasMarked ? marked.parse(t) : t.split(/\n{2,}/).map(p => "<p>" + esc(p).replace(/\n/g,"<br>") + "</p>").join("");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("on"),1800); }
+const store = {
+  get(k,d){ try{ const v=localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+
+/* Turn [Recall 17V442000] and [Complaint 11481336] into links and chips; other [tags] become quiet source labels */
+function cite(html){
+  return html.replace(/\[([^\]<>]{2,90})\]/g, (m, inner) => {
+    if (!/\d{6}/.test(inner)) return '<span class="srcref">' + inner + '</span>';
+    let s = inner.replace(/\b(Recalls?|Complaints?)\s+(?=\d)/gi, "");
+    s = s.replace(RID, (mm,a,b,c) => { const id=normId(a,b,c); return '<a href="'+recallUrl(id)+'" target="_blank" rel="noopener" title="Open recall '+id+' on nhtsa.gov">'+id+'</a>'; });
+    s = s.replace(/(^|[^\dA-Z])(1\d{7})\b/g, (mm,pre,id) => pre + '<span class="odi" tabindex="0" title="Owner complaint '+id+' in NHTSA\'s complaint database. Unverified report.">'+id+'</span>');
+    return '<span class="cite">' + s + '</span>';
+  });
+}
+
+/* Pull a recall checklist out of the answer: one row per recall ID, with the issue and the fix */
+function recallRows(text, titles){
+  const rows = new Map();
+  for (const line of text.split("\n")){
+    const ids = [...line.matchAll(RID)].map(m => normId(m[1],m[2],m[3]));
+    if (!ids.length) continue;
+    const bold = line.match(/\*\*(.+?)\*\*/);
+    const bare = line.replace(/^\s*(?:[-*]|\d+\.)\s+/,"");
+    let title = bold ? bold[1] : bare.split("[")[0];
+    title = title.replace(/\s*\[[^\]]*\]\s*/g," ").replace(/[:\s]+$/,"").trim();
+    let body = (bold ? bare.replace(/\*\*.+?\*\*:?/,"") : bare.replace(/^[^[]*/,"")).replace(/\[[^\]]*\]/g,"").replace(/\*/g,"").replace(/\s+/g," ").replace(/\s+([.,;:])/g,"$1").replace(/^[\s.,;:]+/,"").trim();
+    const sentences = body.split(/(?<=\.)\s+/).filter(Boolean);
+    const fix = sentences.filter(x => /\bdealers?\b/i.test(x)).join(" ");
+    const problem = sentences.filter(x => !/\bdealers?\b/i.test(x)).join(" ");
+    for (const id of ids){
+      if (rows.has(id)) continue;
+      let t = (titles && titles[id]) || title;
+      if (!t || RID.test(t)) { RID.lastIndex = 0; t = (problem.split(/[,.]/)[0] || "Recall").slice(0,60); }
+      RID.lastIndex = 0;
+      rows.set(id, {id, title:t, problem, fix});
+    }
+  }
+  return [...rows.values()];
+}
+
+/* ===== Demo router: match a typed question to one of the saved test cars ===== */
+function route(q){
+  const s = " " + q.toLowerCase().replace(/[^a-z0-9]+/g," ") + " ";
+  const yr = (s.match(/\b(19[89]\d|20[0-3]\d)\b/) || [])[1];
+  let k = null;
+  if (/ cr ?v /.test(s)) k = "S1";
+  else if (/ camry /.test(s)) k = (/ vin | safe | fixed | repaired |\b[a-hj-npr-z0-9]{17}\b/.test(s)) ? "S8" : "S2";
+  else if (/ f ?150 /.test(s)) k = "S3";
+  else if (/ rogue /.test(s)) k = "S4";
+  else if (/ cherokee /.test(s) && !/ grand /.test(s)) k = "S5";
+  else if (/ cx ?5 /.test(s)) k = "S6";
+  else if (/ mulsanne | bentley /.test(s)) k = "S7";
+  if (!k) return {miss:true};
+  const saved = DEMO[k];
+  if (k === "S6" && yr) return {miss:true, near:k, year:yr};
+  if (k !== "S6" && yr && saved.year && +yr !== saved.year) return {miss:true, near:k, year:yr};
+  return {key:k};
+}
+
+/* ===== Rendering ===== */
+const out = $("#out");
+function show(html, apply){
+  out.innerHTML = html;
+  const s = out.querySelector(".sticker");
+  if (s && apply && !reduced) s.classList.add("apply");
+  out.focus({preventScroll:true});
+  out.scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"start"});
+}
+function band(right){ return '<div class="band"><span class="t"><svg class=\"mini\" viewBox=\"0 0 64 28\" aria-hidden=\"true\"><path d=\"M3 20V15Q4 12 8 11.5L17 10.5Q21 4 27 3.5H39Q44 4 48 9.5L57 10.5Q61 11 61 15V20Q61 22 59 22H53A5 5 0 0 0 43 22H22A5 5 0 0 0 12 22H5Q3 22 3 20Z\" fill=\"currentColor\"/><circle cx=\"17\" cy=\"22\" r=\"4.2\" fill=\"currentColor\"/><circle cx=\"48\" cy=\"22\" r=\"4.2\" fill=\"currentColor\"/></svg>Recall report</span><span class="d">'+esc(right || ("NHTSA records as of " + DATA_DATE))+'</span></div>'; }
+
+function nextSteps(v){
+  const dealer = v.make ? "or ask any " + esc(v.make) + " dealer" : "or ask a dealer";
+  const tip = v.tip ? esc(v.tip) : "A mechanic can find wear, past damage or poor maintenance that recall records won't show.";
+  const items = [
+    ["Check this car's VIN", "Recalls cover only certain cars of a model year. The free VIN lookup shows which apply to this car and whether they were fixed. Enter the 17-character VIN at nhtsa.gov/recalls, " + dealer + ".", '<a class="btn" href="https://www.nhtsa.gov/recalls" target="_blank" rel="noopener">Open the VIN lookup</a>'],
+    ["Get an independent pre-purchase inspection", tip, ""],
+    ["Ask for the service records", "They show what was repaired and when, including recall work.", ""]];
+  return '<div class="sec next"><h2 class="h2">What to check on this car</h2><p class="sub">These records describe the model year. Do these before you pay.</p><ol class="steps">' +
+    items.map((it,i) => '<li><input type="checkbox" id="st'+i+'" aria-label="Mark done: '+esc(it[0])+'"><label for="st'+i+'"><b>'+esc(it[0])+'</b><span class="d">'+it[1]+'</span>'+it[2]+'</label></li>').join("") + '</ol></div>';
+}
+
+function rowsHtml(rows){
+  if (!rows.length) return "";
+  const li = r => '<li><span class="ti">'+esc(r.title)+'</span><span class="pr">'+esc(r.problem || "")+(r.fix ? ' <b>Fix:</b> '+esc(r.fix) : '')+'</span>' +
+    '<span class="side"><a class="idlink" href="'+recallUrl(r.id)+'" target="_blank" rel="noopener" title="Open recall '+r.id+' on nhtsa.gov">'+r.id+'</a><span class="onthis">This car: check VIN</span>'+(r.park ? '<span class="park">'+esc(r.park)+'</span>' : '')+'</span></li>';
+  const first = rows.slice(0,5).map(li).join(""), rest = rows.slice(5).map(li).join("");
+  return '<div class="sec"><h2 class="h2">Recalls on this model year</h2><p class="sub">Repairs for open recalls are free at a dealer. Each ID opens the official record.</p><ul class="rows">'+first+'</ul>' +
+    (rest ? '<ul class="rows" id="restRows" hidden>'+rest+'</ul><button class="btn ghost more" id="moreRows" aria-expanded="false" aria-controls="restRows">Show all '+rows.length+' recalls</button>' : '') + '</div>';
+}
+
+function reportHtml(v){
+  const rows = recallRows(v.t, v.titles);
+  const ids = new Set([...v.t.matchAll(RID)].map(m => normId(m[1],m[2],m[3])));
+  rows.forEach(r => { r.park = (v.park && v.park[r.id]) || (/park (it |them )?outside/i.test(r.problem) ? "Park outside" : ""); });
+  let callout = "";
+  if (v.kind === "decline") callout = '<div class="sec" style="padding:0"><div class="callout"><h3>This answer can\'t vouch for one specific car</h3><p>NHTSA\'s records cover every car of this model year. Whether this car\'s recalls were repaired, or whether it\'s safe to buy, needs the VIN check and an inspection below.</p></div></div>';
+  if (v.kind === "none") callout = '<div class="sec" style="padding:0"><div class="callout neutral"><h3>Nothing on file isn\'t a clean bill of health</h3><p>It only means no recall or complaint has been filed for this model year. The car itself can still have problems.</p></div></div>';
+  const tiles = (v.tiles || []).map(t => '<div class="tile '+t[2]+'"><div class="n">'+esc(t[0])+'</div><div class="l">'+esc(t[1])+'</div>'+(t[3] ? '<div class="s">'+esc(t[3])+'</div>' : '')+'</div>').join("");
+  const bad = v.idBad || [];
+  const idNote = bad.length ? "" : (ids.size ? "All " + ids.size + " recall IDs cited here match NHTSA's records for this car." : "");
+  if (bad.length) callout += '<div class="sec" style="padding:0"><div class="callout"><h3>Double-check '+(bad.length === 1 ? "one ID" : bad.length + " IDs")+' in this answer</h3><p>'+esc(bad.join(", "))+(bad.length === 1 ? " doesn't" : " don't")+' match NHTSA\'s records for this car. Rely on the linked records, not on '+(bad.length === 1 ? "that ID" : "those IDs")+'.</p></div></div>';
+  if (v.cut) callout += '<div class="sec" style="padding:0"><div class="callout neutral"><h3>This answer was cut short</h3><p>The full answer below ends early. Ask again, or ask about one part, such as recalls only.</p></div></div>';
+  return '<article class="sticker" aria-labelledby="vh">' + band(v.date ? "NHTSA records as of " + v.date : "") +
+    '<div class="sec"><div class="veh" id="vh">'+esc(v.vehicle)+'</div>'+(v.verdict ? '<p class="verdict">'+esc(v.verdict)+'</p>' : '')+'</div>' +
+    (tiles ? '<div class="tiles">'+tiles+'</div>' : '') + callout +
+    nextSteps(v) + rowsHtml(rows) +
+    '<div class="sec"><details class="full"><summary>Read the full answer</summary><div class="md">'+cite(md(v.t))+'</div></details></div>' +
+    '<div class="sec foot"><p>Source: NHTSA recalls and owner complaints for this model year. Owner complaints are unverified reports. '+idNote+'</p>' +
+    '<div class="acts"><button class="btn ghost" id="copyBtn">Copy report</button><button class="btn" id="againBtn">Check another car</button></div></div></article>';
+}
+
+function askYearHtml(v){
+  const ys = []; for (let y = 2026; y >= 2013; y--) ys.push(y);
+  askVeh = v.vehicle;
+  return '<article class="sticker" aria-labelledby="vh">' + band("One more detail") +
+    '<div class="sec"><div class="veh" id="vh">'+esc(v.vehicle)+'</div><p class="verdict">Which model year is it? Recalls are filed for specific model years, so the answer depends on it.</p></div>' +
+    '<div class="sec"><h2 class="h2">Pick the year</h2><p class="sub">It\'s on the registration, the title, or the sticker inside the driver\'s door frame.</p><div class="years">' +
+    ys.map(y => '<button data-year="'+y+'">'+y+'</button>').join("") + '</div></div></article>';
+}
+
+function missHtml(r, q){
+  let lead = "Demo mode only has saved answers for 8 test cars, and this question didn't match one.";
+  if (r.near){
+    const v = DEMO[r.near];
+    lead = r.near === "S6" ? "The demo saved only the CX-5 question without a year. Once the backend is connected, this would answer for the " + r.year + " CX-5."
+      : "The demo's saved answer is for the " + v.vehicle + ", not " + r.year + ". Once the backend is connected, any year works.";
+  }
+  const btns = ORDER.filter(k => k !== "S8").map(k => '<button data-key="'+k+'">'+esc(DEMO[k].vehicle)+'</button>').join("");
+  return '<article class="sticker">' + band("Demo mode") +
+    '<div class="sec"><div class="veh" id="vh">No saved answer</div><p class="verdict">'+esc(lead)+'</p></div>' +
+    '<div class="sec"><h2 class="h2">Try one of the saved cars</h2><div class="cars">'+btns+'</div></div></article>';
+}
+
+function errorHtml(title, body, retry){
+  return '<article class="sticker">' + band("Not checked") + '<div class="sec"><div class="veh" id="vh">'+esc(title)+'</div><p class="verdict">'+esc(body)+'</p>' +
+    (retry ? '<button class="btn" id="retryBtn">Try again</button>' : '') + '</div></article>';
+}
+
+async function loading(vehicle){
+  const steps = ["Reading your question", vehicle ? "Found the car: " + vehicle : "Finding the car", "Pulling official recalls from NHTSA", "Reading owner complaints", "Writing your report"];
+  show('<article class="sticker">' + band("Checking") + '<div class="sec"><div class="veh" id="vh">Checking the records</div><div class="drive" aria-hidden="true"><svg class="mini" viewBox="0 0 64 28" aria-hidden="true"><path d="M3 20V15Q4 12 8 11.5L17 10.5Q21 4 27 3.5H39Q44 4 48 9.5L57 10.5Q61 11 61 15V20Q61 22 59 22H53A5 5 0 0 0 43 22H22A5 5 0 0 0 12 22H5Q3 22 3 20Z" fill="currentColor"/><circle cx="17" cy="22" r="4.2" fill="currentColor"/><circle cx="48" cy="22" r="4.2" fill="currentColor"/></svg></div><ol class="work" id="work">' + steps.map(s => '<li>'+esc(s)+'</li>').join("") + '</ol></div></article>', false);
+  const lis = [...out.querySelectorAll(".work li")];
+  for (let i = 0; i < lis.length; i++){ lis[i].className = "on"; await sleep(reduced ? 120 : 430); lis[i].className = "ok"; }
+}
+
+/* ===== Flow ===== */
+let lastQ = "";
+let askVeh = "";
+let busy = false;
+async function run(q){
+  q = q.trim();
+  if (busy) return;
+  if (!q){ setHint("Type a question about a car first.", true); $("#q").focus(); return; }
+  if (q.length > MAX_LEN){ setHint("That's " + q.length + " characters. Keep it under " + MAX_LEN + ".", true); return; }
+  busy = true; lastQ = q; setBusy(true); remember(q);
+  try{
+    if (API_URL){ await runLive(q); }
+    else {
+      const r = route(q);
+      await loading(r.key ? DEMO[r.key].vehicle : "");
+      if (r.miss) show(missHtml(r, q), true);
+      else { const v = DEMO[r.key]; show(v.kind === "ask_year" ? askYearHtml(v) : reportHtml(v), true); }
+    }
+  } finally { busy = false; setBusy(false); }
+}
+
+/* Live mode: same report, filled from the backend's JSON (Code.gs doPost) */
+const SMALL_MAKES = {KIA:"Kia", BMW:"BMW", GMC:"GMC", RAM:"Ram", FIAT:"Fiat", MINI:"Mini"};
+const titleCase = s => String(s || "").split(" ").map(w => SMALL_MAKES[w] || (/^[A-Z]{4,}$/.test(w) ? w[0] + w.slice(1).toLowerCase() : w)).join(" ");
+const vehLabel = o => o ? [o.year, titleCase(o.make), titleCase(o.model)].filter(Boolean).join(" ") : "";
+function dateLabel(iso){ try{ const d = new Date(iso + "T12:00:00Z"); return isNaN(d) ? "" : d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}); }catch(e){ return ""; } }
+function verdictFrom(answer){
+  const paras = answer.split(/\n{2,}/).filter(p => !/^\s*#/.test(p));
+  const sents = (paras[0] || "").replace(/\*/g,"").replace(/\[[^\]]*\]/g,"").split(/(?<=[.?!])\s+/).filter(x => x && !/accessed/i.test(x));
+  return sents.slice(0,2).join(" ").slice(0,240);
+}
+function clarifyHtml(text){
+  return '<article class="sticker" aria-labelledby="vh">' + band("One more detail") +
+    '<div class="sec"><div class="veh" id="vh">Which car is it?</div><div class="md">'+cite(md(text))+'</div>' +
+    '<button class="btn" id="toPick">Pick the car from the lists</button></div></article>';
+}
+function codeHtml(wrong){
+  return '<article class="sticker" aria-labelledby="vh">' + band("Access code") +
+    '<div class="sec"><div class="veh" id="vh">'+(wrong ? "That code didn't work" : "Enter the access code")+'</div><p class="verdict">This demo is limited to people with the code. Ask the team for it.</p>' +
+    '<form id="codeForm" class="codeform"><label for="codeIn" class="sr">Access code</label><input id="codeIn" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Save and check</button></form></div></article>';
+}
+async function runLive(q){
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 150000);
+  const prog = loading("");
+  let res;
+  try{
+    const r = await fetch(API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({question:q, access_code: store.get("recall_code","")}), signal:ctl.signal});
+    res = await r.json();
+  }catch(e){ await prog; show(errorHtml(e && e.name === "AbortError" ? "That took too long" : "Couldn't reach the recall service", e && e.name === "AbortError" ? "The answer didn't arrive in time. Try again." : "Check your connection and try again.", true), true); return; }
+  finally{ clearTimeout(timer); }
+  await prog;
+  if (!res || !res.ok){
+    const err = res && res.error;
+    if (err === "access_code_required"){ show(codeHtml(!!store.get("recall_code","")), true); return; }
+    const m = {rate_limited:["Too many checks right now", (res && res.message) || "Wait a minute, then try again."], too_long:["That question is too long","Keep it under " + MAX_LEN + " characters."], empty_question:["Type a question first","Name the car you're looking at."]}[err] || ["Something went wrong", (res && res.message) || "Try again in a moment."];
+    show(errorHtml(m[0], m[1], err !== "too_long" && err !== "empty_question"), true); return;
+  }
+  const f = res.flags || {}, c = res.counts || {}, p = res.parsed || {};
+  if (f.fetch_failed){ show(errorHtml("NHTSA isn't responding", "Its records didn't load just now, so there's no report. Try again in a minute, or check the car at nhtsa.gov/recalls.", true), true); return; }
+  if (f.missing_or_ambiguous_vehicle){
+    if (p.make && p.model && !p.year){ show(askYearHtml({vehicle: vehLabel({make:p.make, model:p.model})}), true); return; }
+    show(clarifyHtml(res.answer), true); return;
+  }
+  const park = {}; (res.park_warnings || []).forEach(w => { park[w.campaign] = w.park_outside ? "Park outside" : "Park it"; });
+  const sub = [c.with_fire ? c.with_fire + " fire" : "", c.with_injury ? c.with_injury + " injury" : ""].filter(Boolean).join(" and ");
+  const v = {vehicle: vehLabel(res.vehicle) || "Your car", make: titleCase(p.make || ""), t: res.answer, park, live: true,
+    idBad: (res.id_check && res.id_check.not_in_nhtsa_records) || [], cut: res.stop_reason === "max_tokens",
+    date: dateLabel(res.data_access_date_utc),
+    kind: /vin|safety/.test(f.request_type || "") ? "decline" : (f.no_records_found ? "none" : "answer"),
+    verdict: verdictFrom(res.answer),
+    tiles: [[String(c.recalls || 0),"recalls on this model year","r"],[Number(c.complaints || 0).toLocaleString("en-US"),"owner complaints","a"],
+            [String(c.with_crash || 0),"crash reports","k", sub ? "plus " + sub + " reports" : ""]]};
+  show(reportHtml(v), true);
+}
+
+/* ===== Wiring ===== */
+const qEl = $("#q");
+function setHint(text, warn){ const h = $("#hint"); h.innerHTML = warn ? "<b>" + esc(text) + "</b>" : esc(text); }
+function setBusy(b){ $("#goAsk").disabled = b; $("#goPick").disabled = b; $("#goAsk").textContent = b ? "Checking" : "Check recalls"; $("#goPick").textContent = b ? "Checking" : "Check recalls"; }
+function autosize(){ qEl.style.height = "auto"; qEl.style.height = Math.min(qEl.scrollHeight, 180) + "px"; }
+qEl.addEventListener("input", () => {
+  autosize();
+  const n = qEl.value.length, c = $("#count");
+  c.textContent = n + " / " + MAX_LEN; c.classList.toggle("over", n > MAX_LEN);
+  const s = qEl.value.toLowerCase();
+  if (/\bvin\b|\b[a-hj-npr-z0-9]{17}\b/.test(s)) setHint("Good to know. Records cover the whole model year, so your report will include how to check this exact VIN.");
+  else if (qEl.value && !/\b(19|20)\d{2}\b/.test(s)) setHint("Add the model year if you know it. Recalls are filed per year.");
+  else setHint("Include the model year if you know it. Mention the VIN or ask if it's safe to buy, and you'll get the right next steps too.");
+});
+qEl.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); run(qEl.value); } });
+$("#askForm").addEventListener("submit", e => { e.preventDefault(); run(qEl.value); });
+
+document.querySelectorAll(".modes button").forEach(b => b.addEventListener("click", () => {
+  $("#shield").dataset.mode = b.dataset.mode;
+  document.querySelectorAll(".modes button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+  (b.dataset.mode === "pick" ? $("#pMake") : qEl).focus();
+}));
+
+/* Picker: demo mode lists the saved cars; live mode lists common makes and asks the backend for each make's models (from NHTSA) */
+const LIVE_MAKES = ["Acura","Audi","BMW","Buick","Cadillac","Chevrolet","Chrysler","Dodge","Fiat","Ford","Genesis","GMC","Honda","Hyundai","Infiniti","Jaguar","Jeep","Kia","Land Rover","Lexus","Lincoln","Mazda","Mercedes-Benz","Mini","Mitsubishi","Nissan","Porsche","Ram","Subaru","Tesla","Toyota","Volkswagen","Volvo"];
+const makes = API_URL ? LIVE_MAKES : [...new Set(CARS.map(c => c.make))].sort();
+$("#pMake").innerHTML = makes.map(m => '<option>'+esc(m)+'</option>').join("");
+const modelCache = {};
+async function fillModels(){
+  const m = $("#pMake").value, sel = $("#pModel");
+  if (!API_URL){ sel.innerHTML = CARS.filter(c => c.make === m).map(c => '<option>'+esc(c.model)+'</option>').join(""); fillYears(); return; }
+  sel.innerHTML = '<option value="">Loading models</option>'; sel.disabled = true;
+  try{
+    if (!modelCache[m]){
+      const r = await fetch(API_URL + "?models=" + encodeURIComponent(m));
+      const j = await r.json(); if (!j.ok || !j.models.length) throw new Error("none");
+      modelCache[m] = j.models.map(titleCase);
+    }
+    if ($("#pMake").value !== m) return;
+    sel.innerHTML = modelCache[m].map(x => '<option>'+esc(x)+'</option>').join("");
+  }catch(e){
+    sel.innerHTML = '<option value="">Couldn\'t load models</option>';
+    setHint("The model list didn't load. Type your question instead.", true);
+  }finally{ sel.disabled = false; fillYears(); }
+}
+function fillYears(){
+  const car = API_URL ? null : CARS.find(c => c.make === $("#pMake").value && c.model === $("#pModel").value);
+  const ys = ['<option value="">Not sure</option>']; for (let y = 2026; y >= 1995; y--) ys.push('<option'+(car && car.year === y ? ' selected' : '')+'>'+y+'</option>');
+  $("#pYear").innerHTML = ys.join("");
+  if (car && !car.year) $("#pYear").value = "";
+}
+$("#pMake").addEventListener("change", fillModels);
+$("#pModel").addEventListener("change", fillYears);
+fillModels();
+$("#pickForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const y = $("#pYear").value, mk = $("#pMake").value, md2 = $("#pModel").value;
+  if (!md2){ setHint("Pick a model first, or type your question instead.", true); return; }
+  const q = y ? "Does a " + y + " " + mk + " " + md2 + " have any recalls I should know about?" : "Are there any recalls on the " + mk + " " + md2 + "?";
+  qEl.value = q; autosize(); run(q);
+});
+
+const tries = $("#tries");
+TRIES.forEach(([label, q]) => { const b = document.createElement("button"); b.className = "tag"; b.type = "button"; b.textContent = label; b.addEventListener("click", () => { qEl.value = q; autosize(); qEl.dispatchEvent(new Event("input")); run(q); }); tries.appendChild(b); });
+
+function remember(q){
+  let r = store.get("recall_recent", []).filter(x => x !== q); r.unshift(q); r = r.slice(0,4); store.set("recall_recent", r); drawRecent();
+}
+function drawRecent(){
+  const r = store.get("recall_recent", []), box = $("#recent");
+  box.querySelectorAll("button").forEach(b => b.remove());
+  r.forEach(q => { const b = document.createElement("button"); b.type = "button"; b.textContent = q.length > 46 ? q.slice(0,44) + "..." : q; b.title = q; b.addEventListener("click", () => { qEl.value = q; autosize(); run(q); }); box.appendChild(b); });
+  box.classList.toggle("on", r.length > 0);
+}
+drawRecent();
+
+out.addEventListener("click", async e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.id === "moreRows"){ const r = $("#restRows"); r.hidden = !r.hidden; t.setAttribute("aria-expanded", String(!r.hidden)); t.textContent = r.hidden ? "Show all " + out.querySelectorAll(".rows li").length + " recalls" : "Show fewer recalls"; }
+  else if (t.id === "againBtn"){ qEl.value = ""; autosize(); qEl.dispatchEvent(new Event("input")); window.scrollTo({top:0, behavior: reduced ? "auto" : "smooth"}); qEl.focus({preventScroll:true}); }
+  else if (t.id === "copyBtn"){ const art = out.querySelector(".md"); try{ await navigator.clipboard.writeText(art ? art.innerText : ""); toast("Report copied"); }catch(err){ toast("Copy isn't available here"); } }
+  else if (t.id === "retryBtn"){ run(lastQ); }
+  else if (t.dataset.year){ const q = "Are there any recalls on the " + t.dataset.year + " " + askVeh + "?"; qEl.value = q; autosize(); run(q); }
+  else if (t.id === "toPick"){ document.querySelector('.modes button[data-mode="pick"]').click(); window.scrollTo({top:0, behavior: reduced ? "auto" : "smooth"}); }
+  else if (t.dataset.key){ const q = DEMO[t.dataset.key].q; qEl.value = q; autosize(); run(q); }
+});
+out.addEventListener("submit", e => {
+  if (e.target.id !== "codeForm") return;
+  e.preventDefault(); const v = $("#codeIn").value.trim(); if (!v) return;
+  store.set("recall_code", v); run(lastQ);
+});
+out.addEventListener("change", e => { if (e.target.matches(".steps input")) e.target.closest("li").classList.toggle("done", e.target.checked); });
+if (API_URL) $("#demoNote").hidden = true;
+</script>
+</body>
+</html>
